@@ -1,0 +1,1568 @@
+<!doctype html>
+<html lang="th" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TUPKK-BUS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      font-family: 'Prompt', sans-serif;
+    }
+    
+    .bus-yellow {
+      background: linear-gradient(135deg, #FFD93D 0%, #F9B208 100%);
+    }
+    
+    .pulse-yellow {
+      animation: pulseYellow 1.5s ease-in-out infinite;
+    }
+    
+    @keyframes pulseYellow {
+      0%, 100% { 
+        box-shadow: 0 0 0 0 rgba(255, 217, 61, 0.7);
+        transform: scale(1);
+      }
+      50% { 
+        box-shadow: 0 0 0 12px rgba(255, 217, 61, 0);
+        transform: scale(1.1);
+      }
+    }
+    
+    .timeline-line {
+      position: absolute;
+      left: 15px;
+      top: 30px;
+      bottom: 10px;
+      width: 4px;
+      background: linear-gradient(to bottom, #333 0%, #333 100%);
+      border-radius: 2px;
+    }
+    
+    .landmark-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 14px;
+      transition: all 0.3s ease;
+      position: relative;
+      z-index: 10;
+    }
+    
+    .dot-pending {
+      background: #374151;
+      color: white;
+      border: 3px solid #1f2937;
+    }
+    
+    .dot-approaching {
+      background: #FFD93D;
+      color: #1f2937;
+      border: 3px solid #F9B208;
+      animation: pulseYellow 1s ease-in-out infinite;
+    }
+    
+    .dot-passed {
+      background: #22c55e;
+      color: white;
+      border: 3px solid #16a34a;
+    }
+    
+    .bus-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.3));
+    }
+    
+    .bus-marker {
+      background: transparent !important;
+      border: none !important;
+    }
+    
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    
+    .status-online {
+      background: #dcfce7;
+      color: #166534;
+    }
+    
+    .status-offline {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    
+    .status-running {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    
+    .status-stopped {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    
+    .notification-toast {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #FFD93D 0%, #F9B208 100%);
+      color: #1f2937;
+      padding: 16px 24px;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+      z-index: 9999;
+      animation: slideDown 0.5s ease;
+      font-weight: 500;
+      max-width: 90%;
+    }
+    
+    @keyframes slideDown {
+      from {
+        opacity: 0;
+        transform: translateX(-50%) translateY(-100%);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+    }
+    
+    .route-card {
+      background: white;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      transition: all 0.3s ease;
+      border: 2px solid transparent;
+    }
+    
+    .route-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      border-color: #FFD93D;
+    }
+    
+    .route-card:active {
+      transform: translateY(-2px);
+    }
+    
+    #map {
+      height: 300px;
+      border-radius: 16px;
+      z-index: 1;
+    }
+    
+    .leaflet-container {
+      border-radius: 16px;
+    }
+    
+    .settings-checkbox {
+      width: 20px;
+      height: 20px;
+      accent-color: #FFD93D;
+    }
+    
+    .toggle-btn {
+      position: relative;
+      width: 56px;
+      height: 28px;
+      background: #e5e7eb;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    
+    .toggle-btn.active {
+      background: #22c55e;
+    }
+    
+    .toggle-btn::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      background: white;
+      border-radius: 50%;
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    
+    .toggle-btn.active::after {
+      left: 30px;
+    }
+    
+    .back-btn {
+      background: rgba(255,255,255,0.9);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 8px 16px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      border: 2px solid #e5e7eb;
+    }
+    
+    .back-btn:hover {
+      background: white;
+      border-color: #FFD93D;
+    }
+    
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 9998;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    
+    .modal-content {
+      background: white;
+      border-radius: 20px;
+      max-width: 400px;
+      width: 100%;
+      max-height: 90%;
+      overflow: auto;
+      animation: modalSlideUp 0.3s ease;
+    }
+    
+    @keyframes modalSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(50px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .teacher-counter {
+      font-size: 120px;
+      font-weight: 700;
+      color: #f97316;
+      text-shadow: 0 4px 10px rgba(249, 115, 22, 0.3);
+    }
+    
+    .teacher-btn {
+      padding: 20px;
+      border-radius: 16px;
+      font-size: 24px;
+      font-weight: 600;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      transition: all 0.2s ease;
+    }
+    
+    .teacher-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full bg-gray-50">
+  <div id="app" class="h-full w-full overflow-auto"><!-- Home Page -->
+   <div id="page-home" class="min-h-full flex flex-col"><!-- Header -->
+    <header class="bus-yellow py-8 px-4 text-center relative overflow-hidden">
+     <div class="absolute inset-0 opacity-10">
+      <div class="absolute top-4 left-4 text-6xl">
+       🚌
+      </div>
+      <div class="absolute bottom-4 right-4 text-6xl">
+       🚌
+      </div>
+     </div>
+     <div class="relative z-10">
+      <div class="text-5xl mb-3">
+       🚍
+      </div>
+      <h1 id="main-title" class="text-3xl font-bold text-gray-900 mb-2">TUPKK BUS</h1>
+      <p id="main-subtitle" class="text-gray-800 font-medium">ระบบติดตามรถรับส่งนักเรียน โรงเรียน TUPKK</p>
+     </div>
+    </header><!-- Route Selection -->
+    <main class="flex-1 p-4 max-w-lg mx-auto w-full">
+     <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2"><span>🚌</span> เลือกสายรถที่ต้องการติดตาม</h2>
+     <div class="space-y-4"><!-- Route 1 --> <button onclick="showRoute(1)" class="route-card w-full text-left">
+       <div class="flex items-center gap-4">
+        <div class="w-14 h-14 bus-yellow rounded-xl flex items-center justify-center text-2xl shadow-md">
+         🚌
+        </div>
+        <div class="flex-1">
+         <h3 class="font-semibold text-gray-900 text-lg">สายที่ 1 - สายโนนสมบูรณ์</h3>
+         <p class="text-sm text-gray-500">บ้านหนองแวง - โรงเรียน TUPKK</p>
+         <div class="flex items-center gap-2 mt-1"><span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> <span class="text-xs text-green-600 font-medium">พร้อมใช้งาน</span>
+         </div>
+        </div>
+        <div class="text-gray-400 text-2xl">
+         ›
+        </div>
+       </div></button> <!-- Route 2 --> <button onclick="showRoute(2)" class="route-card w-full text-left opacity-60">
+       <div class="flex items-center gap-4">
+        <div class="w-14 h-14 bg-gray-200 rounded-xl flex items-center justify-center text-2xl">
+         🚌
+        </div>
+        <div class="flex-1">
+         <h3 class="font-semibold text-gray-900 text-lg">สายที่ 2 - สายโนนตุ่น</h3>
+         <p class="text-sm text-gray-500">เส้นทางกำลังดำเนินการ</p>
+         <div class="flex items-center gap-2 mt-1"><span class="w-2 h-2 bg-yellow-500 rounded-full"></span> <span class="text-xs text-yellow-600 font-medium">กำลังพัฒนา</span>
+         </div>
+        </div>
+        <div class="text-gray-400 text-2xl">
+         ›
+        </div>
+       </div></button> <!-- Route 3 --> <button onclick="showRoute(3)" class="route-card w-full text-left opacity-60">
+       <div class="flex items-center gap-4">
+        <div class="w-14 h-14 bg-gray-200 rounded-xl flex items-center justify-center text-2xl">
+         🚌
+        </div>
+        <div class="flex-1">
+         <h3 class="font-semibold text-gray-900 text-lg">สายที่ 3 - สายหนองแวง</h3>
+         <p class="text-sm text-gray-500">เส้นทางกำลังดำเนินการ</p>
+         <div class="flex items-center gap-2 mt-1"><span class="w-2 h-2 bg-yellow-500 rounded-full"></span> <span class="text-xs text-yellow-600 font-medium">กำลังพัฒนา</span>
+         </div>
+        </div>
+        <div class="text-gray-400 text-2xl">
+         ›
+        </div>
+       </div></button>
+     </div><!-- Teacher Mode Button -->
+     <div class="mt-6"><button onclick="showTeacherLogin()" class="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white rounded-xl p-4 font-semibold shadow-lg transition-all flex items-center justify-center gap-3"> <span class="text-2xl">👩‍🏫</span> <span>สำหรับครูประจำรถ</span> </button>
+     </div><!-- Info Box -->
+     <div class="mt-6 bg-blue-50 rounded-xl p-4 border border-blue-100">
+      <div class="flex items-start gap-3"><span class="text-2xl">💡</span>
+       <div>
+        <h4 class="font-semibold text-blue-900">คำแนะนำ</h4>
+        <p class="text-sm text-blue-700 mt-1">เลือกสายรถที่ต้องการติดตาม แล้วตั้งค่าจุดแจ้งเตือนที่ต้องการรับการแจ้งเตือนเมื่อรถใกล้ถึง</p>
+       </div>
+      </div>
+     </div>
+    </main><!-- Footer -->
+    <footer class="py-4 text-center text-gray-500 text-sm border-t bg-white">
+     © 2025 TUPKK SCHOOL BUS
+    </footer>
+   </div><!-- Route 1 Page -->
+   <div id="page-route1" class="min-h-full flex flex-col hidden"><!-- Header -->
+    <header class="bus-yellow py-4 px-4 sticky top-0 z-50">
+     <div class="flex items-center justify-between max-w-lg mx-auto"><button onclick="showHome()" class="back-btn flex items-center gap-2"> <span>←</span> กลับ </button>
+      <h1 class="font-bold text-gray-900">🚌 สายโนนสมบูรณ์</h1><button onclick="toggleSettings()" class="back-btn"> ⚙️ </button>
+     </div>
+    </header>
+    <main class="flex-1 p-4 max-w-lg mx-auto w-full space-y-4 pb-20"><!-- Connection Status -->
+     <div class="flex items-center justify-between bg-white rounded-xl p-3 shadow-sm">
+      <div class="flex items-center gap-2"><span id="connection-icon">📡</span> <span class="text-sm font-medium">สถานะการเชื่อมต่อ</span>
+      </div><span id="connection-status" class="status-badge status-offline"> <span class="w-2 h-2 rounded-full bg-current"></span> กำลังเชื่อมต่อ... </span>
+     </div><!-- Map -->
+     <div class="bg-white rounded-xl p-3 shadow-sm">
+      <h3 class="font-semibold text-gray-800 mb-3 flex items-center gap-2"><span>🗺️</span> แผนที่ตำแหน่งรถ</h3>
+      <div id="map"></div>
+     </div><!-- Bus Info -->
+     <div class="bg-white rounded-xl p-4 shadow-sm">
+      <h3 class="font-semibold text-gray-800 mb-3 flex items-center gap-2"><span>📊</span> ข้อมูลรถ</h3>
+      <div class="grid grid-cols-2 gap-4">
+       <div class="bg-gray-50 rounded-lg p-3 text-center">
+        <div class="text-2xl mb-1">
+         🚀
+        </div>
+        <div id="bus-speed" class="text-2xl font-bold text-gray-900">
+         -- km/h
+        </div>
+        <div class="text-xs text-gray-500">
+         ความเร็ว
+        </div>
+       </div>
+       <div class="bg-gray-50 rounded-lg p-3 text-center">
+        <div class="text-2xl mb-1" id="status-icon">
+         🚌
+        </div>
+        <div id="bus-status" class="text-lg font-bold text-gray-900">
+         --
+        </div>
+        <div class="text-xs text-gray-500">
+         สถานะ
+        </div>
+       </div>
+      </div>
+      <div class="mt-3 pt-3 border-t text-center"><span class="text-xs text-gray-500">อัปเดตล่าสุด: </span> <span id="last-update" class="text-xs font-medium text-gray-700">--</span>
+      </div>
+     </div><!-- Timeline -->
+     <div class="bg-white rounded-xl p-4 shadow-sm">
+      <h3 class="font-semibold text-gray-800 mb-4 flex items-center gap-2"><span>📍</span> จุดแจ้งเตือน (Timeline)</h3><!-- Direction Toggle -->
+      <div class="flex bg-gray-100 rounded-lg p-1 mb-4"><button id="btn-outbound" onclick="setDirection('outbound')" class="flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all bg-white shadow text-gray-900"> 🏫 ขาไป </button> <button id="btn-inbound" onclick="setDirection('inbound')" class="flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all text-gray-500"> 🏠 ขากลับ </button>
+      </div>
+      <div id="timeline-container" class="relative pl-12">
+       <div class="timeline-line"></div><!-- Landmarks will be rendered here -->
+      </div>
+     </div>
+    </main><!-- Footer -->
+    <footer class="py-3 text-center text-gray-500 text-xs border-t bg-white">
+     © 2025 TUPKK SCHOOL BUS
+    </footer>
+   </div><!-- Teacher Login Modal -->
+   <div id="teacher-login-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+     <div class="sticky top-0 bg-orange-500 text-white px-6 py-4 flex items-center justify-between rounded-t-20">
+      <h2 class="font-bold text-xl flex items-center gap-2"><span>👩‍🏫</span> เข้าสู่โหมดครู</h2><button onclick="closeTeacherLogin()" class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30">✕</button>
+     </div>
+     <div class="p-6 space-y-4">
+      <div class="text-center mb-4">
+       <div class="text-6xl mb-3">
+        🔐
+       </div>
+       <p class="text-gray-600">กรุณาใส่รหัสเพื่อเข้าใช้งานโหมดครู</p>
+      </div>
+      <div><label for="teacher-password" class="block text-sm font-medium text-gray-700 mb-2">รหัสผ่าน</label> <input type="password" id="teacher-password" class="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-orange-500 focus:outline-none text-center text-lg tracking-widest" placeholder="••••••••" onkeypress="if(event.key==='Enter') verifyTeacherPassword()">
+      </div>
+      <div id="password-error" class="hidden text-red-600 text-sm text-center font-medium bg-red-50 p-3 rounded-lg">
+       ❌ รหัสไม่ถูกต้อง
+      </div><button onclick="verifyTeacherPassword()" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-xl font-semibold transition-all"> เข้าสู่ระบบ </button>
+     </div>
+    </div>
+   </div><!-- Teacher Setup Modal -->
+   <div id="teacher-setup-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+     <div class="sticky top-0 bg-orange-500 text-white px-6 py-4 rounded-t-20">
+      <h2 class="font-bold text-xl flex items-center gap-2"><span>⚙️</span> ตั้งค่าข้อมูล</h2>
+     </div>
+     <div class="p-6 space-y-4"><!-- Route Selection -->
+      <div><label class="block text-sm font-medium text-gray-700 mb-2">🚌 เลือกรถสายที่รับผิดชอบ</label> <select id="teacher-route-select" class="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-orange-500 focus:outline-none"> <option value="1">สายที่ 1 - สายโนนสมบูรณ์</option> <option value="2">สายที่ 2 - สายโนนตุ่น</option> <option value="3">สายที่ 3 - สายหนองแวง</option> </select>
+      </div><!-- Teacher Name -->
+      <div><label for="teacher-name-input" class="block text-sm font-medium text-gray-700 mb-2">👤 ชื่อครูผู้บันทึกข้อมูล</label> <input type="text" id="teacher-name-input" class="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-orange-500 focus:outline-none" placeholder="เช่น ครูสมชาย">
+      </div><!-- Date and Time -->
+      <div class="bg-gray-50 rounded-xl p-4">
+       <div class="text-sm text-gray-500 mb-1">
+        📅 วันที่และเวลา
+       </div>
+       <div id="current-datetime" class="text-lg font-semibold text-gray-900">
+        --
+       </div>
+      </div><button onclick="startTeacherMode()" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-xl font-semibold transition-all"> เริ่มใช้งาน </button>
+     </div>
+    </div>
+   </div><!-- Teacher Counter Page -->
+   <div id="page-teacher-counter" class="min-h-full flex flex-col hidden"><!-- Header -->
+    <header class="bg-gradient-to-r from-orange-500 to-orange-600 py-4 px-4 sticky top-0 z-50 text-white">
+     <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between mb-2">
+       <div class="flex-1">
+        <div class="text-xs opacity-80">
+         โหมดครู
+        </div>
+        <div id="teacher-header-info" class="text-sm font-semibold">
+         รถสายที่ 1 | ครู--
+        </div>
+       </div><button onclick="confirmExitTeacherMode()" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg font-medium transition-all"> ออก </button>
+      </div>
+      <div id="teacher-header-datetime" class="text-xs opacity-90 text-center">
+       --
+      </div>
+     </div>
+    </header>
+    <main class="flex-1 p-4 max-w-lg mx-auto w-full flex flex-col items-center justify-center"><!-- Counter Display -->
+     <div class="text-center mb-8">
+      <div class="text-sm text-gray-500 mb-2">
+       จำนวนนักเรียน
+      </div>
+      <div id="student-counter" class="teacher-counter">
+       0
+      </div>
+     </div><!-- Control Buttons -->
+     <div class="w-full space-y-4"><button onclick="incrementCounter()" class="w-full teacher-btn bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white"> + เพิ่ม 1 คน </button> <button onclick="decrementCounter()" class="w-full teacher-btn bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white"> − ลด 1 คน </button> <button onclick="resetCounter()" class="w-full teacher-btn bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white"> Set 0 </button>
+     </div><!-- Info -->
+     <div class="mt-8 bg-blue-50 rounded-xl p-4 border border-blue-100 w-full">
+      <div class="flex items-start gap-3"><span class="text-xl">💡</span>
+       <div class="text-sm text-blue-700"><strong>วิธีใช้:</strong> กดปุ่ม "+ เพิ่ม" ทุกครั้งที่มีนักเรียนขึ้นรถ ใช้ได้ตลอดเส้นทาง
+       </div>
+      </div>
+     </div><!-- Teacher Report Section -->
+     <div class="mt-6 space-y-4 w-full">
+      <div class="flex items-center gap-2 text-gray-700"><span class="text-xl">📊</span>
+       <h3 class="font-semibold text-lg">รายงานสรุปการนับนักเรียน</h3>
+      </div><!-- Report Preview Card -->
+      <div id="report-preview" class="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-2xl p-6 border-2 border-orange-200 shadow-md">
+       <div class="text-center mb-4">
+        <h4 class="text-xl font-bold text-gray-800 mb-1">📊 รายงานรถรับส่งนักเรียน</h4>
+        <div class="w-16 h-1 bg-orange-400 rounded mx-auto"></div>
+       </div>
+       <div class="space-y-3 bg-white/60 rounded-xl p-4">
+        <div class="flex items-start gap-3"><span class="text-2xl">🚍</span>
+         <div class="flex-1">
+          <div class="text-sm text-gray-600">
+           รถสายที่
+          </div>
+          <div id="report-route" class="text-lg font-bold text-gray-900">
+           สายที่ 1 - สายโนนสมบูรณ์
+          </div>
+         </div>
+        </div>
+        <div class="flex items-start gap-3"><span class="text-2xl">👩‍🏫</span>
+         <div class="flex-1">
+          <div class="text-sm text-gray-600">
+           ผู้รายงาน
+          </div>
+          <div id="report-teacher" class="text-lg font-bold text-gray-900">
+           --
+          </div>
+         </div>
+        </div>
+        <div class="flex items-start gap-3"><span class="text-2xl">👨‍👩‍👧‍👦</span>
+         <div class="flex-1">
+          <div class="text-sm text-gray-600">
+           จำนวนนักเรียน
+          </div>
+          <div id="report-count" class="text-2xl font-bold text-orange-600">
+           0 คน
+          </div>
+         </div>
+        </div>
+        <div class="border-t border-gray-200 pt-3 mt-3">
+         <div class="flex items-center gap-3 text-sm"><span>🕘</span> <span class="text-gray-600">เวลา:</span> <span id="report-time" class="font-semibold text-gray-900">--</span>
+         </div>
+         <div class="flex items-center gap-3 text-sm mt-2"><span>📅</span> <span class="text-gray-600">วันที่:</span> <span id="report-date" class="font-semibold text-gray-900">--</span>
+         </div>
+        </div>
+       </div>
+      </div><!-- Copy Button --> <button onclick="copyReportToClipboard()" class="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-xl p-4 font-semibold shadow-lg transition-all flex items-center justify-center gap-3"> <span class="text-2xl">📋</span> <span class="text-lg">คัดลอกข้อความรายงาน</span> </button> <!-- Copy Success Message -->
+      <div id="copy-success-message" class="hidden text-center">
+       <div class="inline-flex items-center gap-2 bg-green-100 text-green-700 px-4 py-2 rounded-lg font-medium"><span>✓</span> <span>คัดลอกข้อความเรียบร้อยแล้ว</span>
+       </div>
+      </div><!-- Usage Note -->
+      <div class="bg-gray-50 rounded-xl p-4 border border-gray-200">
+       <div class="flex items-start gap-3"><span class="text-lg">💡</span>
+        <div class="text-xs text-gray-600"><strong>วิธีใช้:</strong> กดปุ่ม "คัดลอกข้อความรายงาน" แล้วนำไปวาง (Paste) ในกลุ่ม LINE ของครูได้เลย
+        </div>
+       </div>
+      </div>
+     </div><!-- Last Update Time -->
+     <div class="mt-4 text-center text-sm text-gray-500">
+      อัปเดตล่าสุด: <span id="teacher-last-update">--</span>
+     </div>
+    </main><!-- Footer -->
+    <footer class="py-3 text-center text-gray-500 text-xs border-t bg-white">
+     © 2025 TUPKK SCHOOL BUS - Teacher Mode
+    </footer>
+   </div><!-- Exit Confirmation Modal -->
+   <div id="exit-confirmation-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+     <div class="p-6">
+      <div class="text-center mb-4">
+       <div class="text-6xl mb-3">
+        ⚠️
+       </div>
+       <h3 class="text-xl font-bold text-gray-900 mb-2">ต้องการออกจากโหมดครู?</h3>
+       <p class="text-gray-600">ต้องการรีเซ็ตข้อมูลการนับหรือไม่?</p>
+      </div>
+      <div class="space-y-3"><button onclick="exitTeacherMode(true)" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2"> <span>🔁</span> รีเซ็ตข้อมูล (กลับเป็น 0) </button> <button onclick="exitTeacherMode(false)" class="w-full bg-green-500 hover:bg-green-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2"> <span>💾</span> เก็บข้อมูลไว้ </button> <button onclick="closeExitConfirmation()" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 py-3 rounded-xl font-semibold flex items-center justify-center gap-2"> <span>❌</span> ยกเลิก </button>
+      </div>
+     </div>
+    </div>
+   </div><!-- Settings Modal -->
+   <div id="settings-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-end justify-center">
+    <div class="bg-white rounded-t-3xl w-full max-w-lg max-h-[80%] overflow-auto animate-slide-up">
+     <div class="sticky top-0 bg-white border-b px-4 py-4 flex items-center justify-between">
+      <h2 class="font-bold text-lg">⚙️ ตั้งค่าการแจ้งเตือน</h2><button onclick="toggleSettings()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">✕</button>
+     </div>
+     <div class="p-4 space-y-4"><!-- Sound Toggle -->
+      <div class="flex items-center justify-between bg-gray-50 rounded-xl p-4">
+       <div class="flex items-center gap-3"><span class="text-2xl">🔔</span>
+        <div>
+         <div class="font-medium">
+          เสียงแจ้งเตือน
+         </div>
+         <div class="text-xs text-gray-500">
+          เปิด/ปิดเสียงเมื่อรถถึงจุด
+         </div>
+        </div>
+       </div>
+       <div id="sound-toggle" onclick="toggleSound()" class="toggle-btn active"></div>
+      </div><!-- Landmark Selection -->
+      <div class="bg-gray-50 rounded-xl p-4">
+       <h3 class="font-medium mb-3 flex items-center gap-2"><span>📍</span> เลือกจุดที่ต้องการแจ้งเตือน</h3>
+       <div id="landmark-checkboxes" class="space-y-3"><!-- Checkboxes will be rendered here -->
+       </div>
+      </div><!-- Test Sound --> <button onclick="testSound()" class="w-full bus-yellow py-3 rounded-xl font-semibold text-gray-900 flex items-center justify-center gap-2"> <span>🔊</span> ทดสอบเสียงแจ้งเตือน </button>
+     </div>
+    </div>
+   </div><!-- Under Construction Page -->
+   <div id="page-construction" class="min-h-full flex flex-col hidden">
+    <header class="bus-yellow py-4 px-4">
+     <div class="flex items-center justify-between max-w-lg mx-auto"><button onclick="showHome()" class="back-btn flex items-center gap-2"> <span>←</span> กลับ </button>
+      <h1 id="construction-title" class="font-bold text-gray-900">🚌 สายที่ 2</h1>
+      <div class="w-16"></div>
+     </div>
+    </header>
+    <main class="flex-1 flex items-center justify-center p-4">
+     <div class="text-center">
+      <div class="text-8xl mb-6">
+       🚧
+      </div>
+      <h2 class="text-2xl font-bold text-gray-800 mb-2">อยู่ระหว่างดำเนินการ</h2>
+      <p class="text-gray-500 mb-6">สายรถนี้กำลังอยู่ในขั้นตอนการพัฒนา<br>
+       กรุณารอการอัปเดตในเร็วๆ นี้</p><button onclick="showHome()" class="bus-yellow px-6 py-3 rounded-xl font-semibold text-gray-900"> กลับหน้าหลัก </button>
+     </div>
+    </main>
+    <footer class="py-4 text-center text-gray-500 text-sm border-t bg-white">
+     © 2025 TUPKK SCHOOL BUS
+    </footer>
+   </div>
+  </div>
+  <script>
+    // Default config
+    const defaultConfig = {
+      app_title: 'TUPKK BUS',
+      app_subtitle: 'ระบบติดตามรถรับส่งนักเรียน โรงเรียน TUPKK',
+      primary_color: '#FFD93D',
+      secondary_color: '#1f2937',
+      text_color: '#374151',
+      font_family: 'Prompt'
+    };
+    
+    // Firebase configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyAgsswF1CUDfH-tPhajpMPT3QZbeK79oiA",
+      authDomain: "tupkk-bus-tracker.firebaseapp.com",
+      databaseURL: "https://tupkk-bus-tracker-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tupkk-bus-tracker",
+      storageBucket: "tupkk-bus-tracker.firebasestorage.app",
+      messagingSenderId: "690731791960",
+      appId: "1:690731791960:web:f6d19222d5ac0d22effc2d"
+    };
+    
+    // Landmark data - will be loaded from Firebase
+    let landmarks = {
+      outbound: [],
+      inbound: []
+    };
+    
+    // App state
+    let currentDirection = 'outbound';
+    let map = null;
+    let busMarker = null;
+    let landmarkMarkers = [];
+    let busLocation = { lat: 16.45, lng: 102.85, speed: 0, time: null, heading: 0 };
+    let previousLocation = null;
+    let isConnected = false;
+    let soundEnabled = true;
+    let notifiedLandmarks = {};
+    let selectedLandmarks = {};
+    let database = null;
+    let landmarkDistances = {};
+    let landmarkStatuses = {};
+    
+    // Teacher mode state
+    let teacherData = {
+      studentCount: 0,
+      teacherName: '',
+      routeNumber: 1,
+      lastUpdate: null
+    };
+    
+    let datetimeInterval = null;
+    
+    // Initialize app
+    function initApp() {
+      loadSettings();
+      loadTeacherData();
+      initFirebase();
+    }
+    
+    // Load settings from localStorage
+    function loadSettings() {
+      try {
+        const saved = localStorage.getItem('tupkk_bus_settings');
+        if (saved) {
+          const settings = JSON.parse(saved);
+          soundEnabled = settings.soundEnabled !== false;
+          selectedLandmarks = settings.selectedLandmarks || {};
+        }
+      } catch (e) {
+        console.error('Error loading settings:', e);
+      }
+      
+      [...landmarks.outbound, ...landmarks.inbound].forEach(lm => {
+        if (selectedLandmarks[lm.id] === undefined) {
+          selectedLandmarks[lm.id] = true;
+        }
+      });
+      
+      updateSoundToggle();
+    }
+    
+    // Save settings to localStorage
+    function saveSettings() {
+      try {
+        localStorage.setItem('tupkk_bus_settings', JSON.stringify({
+          soundEnabled,
+          selectedLandmarks
+        }));
+      } catch (e) {
+        console.error('Error saving settings:', e);
+      }
+    }
+    
+    // Load teacher data from localStorage
+    function loadTeacherData() {
+      try {
+        const saved = localStorage.getItem('tupkk_teacher_data');
+        if (saved) {
+          teacherData = JSON.parse(saved);
+        }
+      } catch (e) {
+        console.error('Error loading teacher data:', e);
+      }
+    }
+    
+    // Save teacher data to localStorage
+    function saveTeacherData() {
+      try {
+        teacherData.lastUpdate = new Date().toISOString();
+        localStorage.setItem('tupkk_teacher_data', JSON.stringify(teacherData));
+      } catch (e) {
+        console.error('Error saving teacher data:', e);
+      }
+    }
+    
+    // Load landmarks from Firebase
+    function loadLandmarksFromFirebase() {
+      if (!database) return;
+      
+      const landmarksRef = database.ref('landmarks');
+      
+      landmarksRef.on('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+          if (data.route_out && Array.isArray(data.route_out)) {
+            landmarks.outbound = data.route_out
+              .filter(item => item !== null && item !== undefined)
+              .map((item, index) => ({
+                id: `out${index + 1}`,
+                name: item.name || 'ไม่มีชื่อ',
+                lat: item.lat || 0,
+                lng: item.lng || 0
+              }));
+          }
+          
+          if (data.route_back && Array.isArray(data.route_back)) {
+            landmarks.inbound = data.route_back
+              .filter(item => item !== null && item !== undefined)
+              .map((item, index) => ({
+                id: `in${index + 1}`,
+                name: item.name || 'ไม่มีชื่อ',
+                lat: item.lat || 0,
+                lng: item.lng || 0
+              }));
+          }
+          
+          console.log('Landmarks loaded:', landmarks);
+          
+          [...landmarks.outbound, ...landmarks.inbound].forEach(lm => {
+            if (selectedLandmarks[lm.id] === undefined) {
+              selectedLandmarks[lm.id] = true;
+            }
+          });
+          
+          calculateAllLandmarkDistances();
+          
+          if (map) {
+            updateLandmarkMarkers();
+          }
+          renderTimeline();
+          renderLandmarkCheckboxes();
+        }
+      });
+    }
+    
+    // Initialize Firebase
+    function initFirebase() {
+      try {
+        firebase.initializeApp(firebaseConfig);
+        database = firebase.database();
+        
+        loadLandmarksFromFirebase();
+        
+        const busRef = database.ref('bus1/location');
+        busRef.on('value', (snapshot) => {
+          const data = snapshot.val();
+          if (data) {
+            if (busLocation.lat && busLocation.lng) {
+              previousLocation = { lat: busLocation.lat, lng: busLocation.lng };
+            }
+            
+            busLocation = {
+              lat: data.lat || 16.45,
+              lng: data.lng || 102.85,
+              speed: data.speed || 0,
+              time: data.time || Date.now(),
+              heading: data.heading || busLocation.heading || 0
+            };
+            
+            if (previousLocation && busLocation.speed > 1) {
+              const calculatedHeading = calculateHeading(
+                previousLocation.lat, 
+                previousLocation.lng, 
+                busLocation.lat, 
+                busLocation.lng
+              );
+              if (!isNaN(calculatedHeading)) {
+                busLocation.heading = calculatedHeading;
+              }
+            }
+            
+            calculateAllLandmarkDistances();
+            updateBusInfo();
+            updateMapMarker();
+            checkLandmarkProximity();
+          }
+        });
+        
+        const connectedRef = database.ref('.info/connected');
+        connectedRef.on('value', (snap) => {
+          isConnected = snap.val() === true;
+          updateConnectionStatus();
+        });
+        
+      } catch (e) {
+        console.error('Firebase init error:', e);
+        updateConnectionStatus();
+      }
+    }
+    
+    // Update connection status UI
+    function updateConnectionStatus() {
+      const statusEl = document.getElementById('connection-status');
+      const iconEl = document.getElementById('connection-icon');
+      
+      if (isConnected) {
+        statusEl.className = 'status-badge status-online';
+        statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-green-600"></span> Online';
+        iconEl.textContent = '📡';
+      } else {
+        statusEl.className = 'status-badge status-offline';
+        statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-red-600"></span> Offline';
+        iconEl.textContent = '📵';
+      }
+    }
+    
+    // Update bus info display
+    function updateBusInfo() {
+      const speedEl = document.getElementById('bus-speed');
+      const statusEl = document.getElementById('bus-status');
+      const statusIconEl = document.getElementById('status-icon');
+      const updateEl = document.getElementById('last-update');
+      
+      const speed = Math.round(busLocation.speed || 0);
+      speedEl.textContent = `${speed} km/h`;
+      
+      if (speed > 5) {
+        statusEl.textContent = 'กำลังวิ่ง';
+        statusEl.className = 'text-lg font-bold text-blue-600';
+        statusIconEl.textContent = '🚌💨';
+      } else {
+        statusEl.textContent = 'หยุด';
+        statusEl.className = 'text-lg font-bold text-yellow-600';
+        statusIconEl.textContent = '🚌';
+      }
+      
+      if (busLocation.time) {
+        const date = new Date(busLocation.time);
+        updateEl.textContent = date.toLocaleTimeString('th-TH');
+      }
+    }
+    
+    // Initialize map
+    function initMap() {
+      if (map) return;
+      
+      map = L.map('map').setView([busLocation.lat, busLocation.lng], 14);
+      
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+      
+      const busIcon = L.divIcon({
+        html: `<div class="bus-icon" style="transform: rotate(${busLocation.heading}deg);">
+                 <svg width="32" height="32" viewBox="0 0 32 32" style="display: block;">
+                   <g transform="translate(16,16)">
+                     <path d="M 0,-12 L -6,8 L 0,6 L 6,8 Z" fill="#1f2937" stroke="#FFD93D" stroke-width="2"/>
+                     <circle cx="0" cy="-8" r="3" fill="#FFD93D"/>
+                   </g>
+                 </svg>
+               </div>`,
+        className: 'bus-marker',
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
+      });
+      
+      busMarker = L.marker([busLocation.lat, busLocation.lng], { icon: busIcon }).addTo(map);
+      
+      calculateAllLandmarkDistances();
+      updateLandmarkMarkers();
+      
+      setTimeout(() => {
+        map.invalidateSize();
+      }, 100);
+    }
+    
+    // Update map marker position
+    function updateMapMarker() {
+      if (busMarker) {
+        busMarker.setLatLng([busLocation.lat, busLocation.lng]);
+        
+        const busIcon = L.divIcon({
+          html: `<div class="bus-icon" style="transform: rotate(${busLocation.heading}deg); transition: transform 0.5s ease;">
+                   <svg width="32" height="32" viewBox="0 0 32 32" style="display: block;">
+                     <g transform="translate(16,16)">
+                       <path d="M 0,-12 L -6,8 L 0,6 L 6,8 Z" fill="#1f2937" stroke="#FFD93D" stroke-width="2"/>
+                       <circle cx="0" cy="-8" r="3" fill="#FFD93D"/>
+                     </g>
+                   </svg>
+                 </div>`,
+          className: 'bus-marker',
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
+        });
+        
+        busMarker.setIcon(busIcon);
+        map.panTo([busLocation.lat, busLocation.lng]);
+      }
+    }
+    
+    // Update landmark markers on map
+    function updateLandmarkMarkers() {
+      landmarkMarkers.forEach(m => map.removeLayer(m));
+      landmarkMarkers = [];
+      
+      const currentLandmarks = landmarks[currentDirection];
+      currentLandmarks.forEach((lm, i) => {
+        const icon = L.divIcon({
+          html: `<div style="background:#374151;color:white;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid white;">${i+1}</div>`,
+          className: '',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        
+        const marker = L.marker([lm.lat, lm.lng], { icon }).addTo(map);
+        marker.bindPopup(`<b>${lm.name}</b>`);
+        landmarkMarkers.push(marker);
+      });
+    }
+    
+    // Check proximity to landmarks and trigger notifications
+    function checkLandmarkProximity() {
+      const currentLandmarks = landmarks[currentDirection];
+      
+      if (!notifiedLandmarks[currentDirection]) {
+        notifiedLandmarks[currentDirection] = new Set();
+      }
+      
+      currentLandmarks.forEach(lm => {
+        if (!selectedLandmarks[lm.id]) return;
+        
+        const distance = getLandmarkDistance(lm.id);
+        const status = getLandmarkStatus(lm.id);
+        
+        if (status === 'approaching' && !notifiedLandmarks[currentDirection].has(lm.id)) {
+          notifiedLandmarks[currentDirection].add(lm.id);
+          showNotification(lm.name);
+          playSound();
+        }
+        
+        if (distance > 800 && notifiedLandmarks[currentDirection].has(lm.id)) {
+          notifiedLandmarks[currentDirection].delete(lm.id);
+        }
+      });
+      
+      renderTimeline();
+    }
+    
+    // Calculate distance between two points (Haversine formula)
+    function getDistance(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng/2) * Math.sin(dLng/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+    
+    // Calculate distances from current bus location to all landmarks
+    function calculateAllLandmarkDistances() {
+      const allLandmarks = [...landmarks.outbound, ...landmarks.inbound];
+      
+      allLandmarks.forEach(lm => {
+        const distance = getDistance(
+          busLocation.lat, 
+          busLocation.lng, 
+          lm.lat, 
+          lm.lng
+        );
+        
+        landmarkDistances[lm.id] = distance;
+        
+        if (distance <= 100) {
+          landmarkStatuses[lm.id] = 'passed';
+        } else if (distance <= 500) {
+          landmarkStatuses[lm.id] = 'approaching';
+        } else {
+          landmarkStatuses[lm.id] = 'pending';
+        }
+      });
+    }
+    
+    // Get landmark status
+    function getLandmarkStatus(landmarkId) {
+      return landmarkStatuses[landmarkId] || 'pending';
+    }
+    
+    // Get landmark distance
+    function getLandmarkDistance(landmarkId) {
+      return landmarkDistances[landmarkId] || 0;
+    }
+    
+    // Calculate heading/bearing between two points
+    function calculateHeading(lat1, lng1, lat2, lng2) {
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const lat1Rad = lat1 * Math.PI / 180;
+      const lat2Rad = lat2 * Math.PI / 180;
+      
+      const y = Math.sin(dLng) * Math.cos(lat2Rad);
+      const x = Math.cos(lat1Rad) * Math.sin(lat2Rad) -
+                Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(dLng);
+      
+      const bearing = Math.atan2(y, x) * 180 / Math.PI;
+      return (bearing + 360) % 360;
+    }
+    
+    // Show notification toast
+    function showNotification(landmarkName) {
+      const toast = document.createElement('div');
+      toast.className = 'notification-toast';
+      toast.innerHTML = `🔔 รถถึงจุด: <strong>${landmarkName}</strong>`;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.remove();
+      }, 5000);
+    }
+    
+    // Play notification sound
+    function playSound() {
+      if (!soundEnabled) return;
+      
+      try {
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+        oscillator.frequency.setValueAtTime(1000, audioContext.currentTime + 0.1);
+        oscillator.frequency.setValueAtTime(800, audioContext.currentTime + 0.2);
+        
+        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+        
+        oscillator.start(audioContext.currentTime);
+        oscillator.stop(audioContext.currentTime + 0.5);
+      } catch (e) {
+        console.error('Sound error:', e);
+      }
+    }
+    
+    // Test sound
+    function testSound() {
+      playSound();
+    }
+    
+    // Toggle sound
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      updateSoundToggle();
+      saveSettings();
+    }
+    
+    // Update sound toggle UI
+    function updateSoundToggle() {
+      const toggle = document.getElementById('sound-toggle');
+      if (toggle) {
+        toggle.className = soundEnabled ? 'toggle-btn active' : 'toggle-btn';
+      }
+    }
+    
+    // Set direction
+    function setDirection(dir) {
+      currentDirection = dir;
+      
+      if (!notifiedLandmarks[dir]) {
+        notifiedLandmarks[dir] = new Set();
+      }
+      
+      const btnOut = document.getElementById('btn-outbound');
+      const btnIn = document.getElementById('btn-inbound');
+      
+      if (dir === 'outbound') {
+        btnOut.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all bg-white shadow text-gray-900';
+        btnIn.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all text-gray-500';
+      } else {
+        btnOut.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all text-gray-500';
+        btnIn.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all bg-white shadow text-gray-900';
+      }
+      
+      calculateAllLandmarkDistances();
+      renderTimeline();
+      
+      if (map) updateLandmarkMarkers();
+    }
+    
+    // Render timeline with real-time calculated distances
+    function renderTimeline() {
+      const container = document.getElementById('timeline-container');
+      if (!container) return;
+      
+      const currentLandmarks = landmarks[currentDirection];
+      
+      let html = '<div class="timeline-line"></div>';
+      
+      currentLandmarks.forEach((lm, i) => {
+        const distance = getLandmarkDistance(lm.id);
+        const status = getLandmarkStatus(lm.id);
+        
+        const dotClass = status === 'passed' ? 'dot-passed' : 
+                        status === 'approaching' ? 'dot-approaching' : 'dot-pending';
+        
+        const statusIcon = status === 'passed' ? '✓' : 
+                          status === 'approaching' ? '⏳' : (i + 1);
+        
+        let distanceText = '';
+        if (status === 'passed') {
+          distanceText = 'ผ่านแล้ว';
+        } else if (distance < 1000) {
+          distanceText = `${Math.round(distance)}m`;
+        } else {
+          distanceText = `${(distance/1000).toFixed(1)}km`;
+        }
+        
+        html += `
+          <div class="flex items-start gap-4 mb-6 relative">
+            <div class="landmark-dot ${dotClass}">${statusIcon}</div>
+            <div class="flex-1 pt-1">
+              <div class="font-medium text-gray-900">${lm.name}</div>
+              <div class="text-sm text-gray-500">${distanceText}</div>
+            </div>
+            ${selectedLandmarks[lm.id] ? '<span class="text-green-500 text-sm">🔔</span>' : ''}
+          </div>
+        `;
+      });
+      
+      container.innerHTML = html;
+    }
+    
+    // Render landmark checkboxes in settings
+    function renderLandmarkCheckboxes() {
+      const container = document.getElementById('landmark-checkboxes');
+      if (!container) return;
+      
+      let html = '<div class="text-xs text-gray-500 mb-2 font-medium">🏫 ขาไป (ออกจากโรงเรียน)</div>';
+      
+      landmarks.outbound.forEach(lm => {
+        html += `
+          <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 cursor-pointer">
+            <input type="checkbox" class="settings-checkbox" 
+                   ${selectedLandmarks[lm.id] ? 'checked' : ''} 
+                   onchange="toggleLandmark('${lm.id}')">
+            <span class="text-sm">${lm.name}</span>
+          </label>
+        `;
+      });
+      
+      html += '<div class="text-xs text-gray-500 mb-2 mt-4 font-medium">🏠 ขากลับ (มุ่งหน้าเข้าโรงเรียน)</div>';
+      
+      landmarks.inbound.forEach(lm => {
+        html += `
+          <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 cursor-pointer">
+            <input type="checkbox" class="settings-checkbox" 
+                   ${selectedLandmarks[lm.id] ? 'checked' : ''} 
+                   onchange="toggleLandmark('${lm.id}')">
+            <span class="text-sm">${lm.name}</span>
+          </label>
+        `;
+      });
+      
+      container.innerHTML = html;
+    }
+    
+    // Toggle landmark selection
+    function toggleLandmark(id) {
+      selectedLandmarks[id] = !selectedLandmarks[id];
+      saveSettings();
+      renderTimeline();
+    }
+    
+    // Toggle settings modal
+    function toggleSettings() {
+      const modal = document.getElementById('settings-modal');
+      const isHidden = modal.classList.contains('hidden');
+      
+      if (isHidden) {
+        renderLandmarkCheckboxes();
+        modal.classList.remove('hidden');
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+    
+    // Navigation functions
+    function showHome() {
+      document.getElementById('page-home').classList.remove('hidden');
+      document.getElementById('page-route1').classList.add('hidden');
+      document.getElementById('page-construction').classList.add('hidden');
+      document.getElementById('page-teacher-counter').classList.add('hidden');
+    }
+    
+    function showRoute(routeNum) {
+      if (routeNum === 1) {
+        document.getElementById('page-home').classList.add('hidden');
+        document.getElementById('page-route1').classList.remove('hidden');
+        document.getElementById('page-construction').classList.add('hidden');
+        document.getElementById('page-teacher-counter').classList.add('hidden');
+        
+        setTimeout(() => {
+          initMap();
+          renderTimeline();
+        }, 100);
+      } else {
+        document.getElementById('page-home').classList.add('hidden');
+        document.getElementById('page-route1').classList.add('hidden');
+        document.getElementById('page-construction').classList.remove('hidden');
+        document.getElementById('page-teacher-counter').classList.add('hidden');
+        const routeNames = { 2: 'สายที่ 2 - สายโนนตุ่น', 3: 'สายที่ 3 - สายหนองแวง' };
+        document.getElementById('construction-title').textContent = `🚌 ${routeNames[routeNum]}`;
+      }
+    }
+    
+    // Teacher Mode Functions
+    function showTeacherLogin() {
+      const modal = document.getElementById('teacher-login-modal');
+      modal.classList.remove('hidden');
+      document.getElementById('teacher-password').value = '';
+      document.getElementById('password-error').classList.add('hidden');
+      setTimeout(() => {
+        document.getElementById('teacher-password').focus();
+      }, 100);
+    }
+    
+    function closeTeacherLogin() {
+      document.getElementById('teacher-login-modal').classList.add('hidden');
+    }
+    
+    function verifyTeacherPassword() {
+      const password = document.getElementById('teacher-password').value;
+      const errorEl = document.getElementById('password-error');
+      
+      if (password === 'tupkkbus') {
+        closeTeacherLogin();
+        showTeacherSetup();
+      } else {
+        errorEl.classList.remove('hidden');
+      }
+    }
+    
+    function showTeacherSetup() {
+      const modal = document.getElementById('teacher-setup-modal');
+      modal.classList.remove('hidden');
+      
+      document.getElementById('teacher-route-select').value = teacherData.routeNumber;
+      document.getElementById('teacher-name-input').value = teacherData.teacherName;
+      
+      updateCurrentDatetime();
+      datetimeInterval = setInterval(updateCurrentDatetime, 1000);
+    }
+    
+    function updateCurrentDatetime() {
+      const now = new Date();
+      const formatted = now.toLocaleString('th-TH', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      const el = document.getElementById('current-datetime');
+      if (el) el.textContent = formatted;
+    }
+    
+    function updateTeacherHeaderDatetime() {
+      const now = new Date();
+      const formatted = now.toLocaleString('th-TH', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      const el = document.getElementById('teacher-header-datetime');
+      if (el) el.textContent = formatted;
+    }
+    
+    function startTeacherMode() {
+      const name = document.getElementById('teacher-name-input').value.trim();
+      const route = document.getElementById('teacher-route-select').value;
+      
+      if (!name) {
+        showToast('กรุณากรอกชื่อครู');
+        return;
+      }
+      
+      teacherData.teacherName = name;
+      teacherData.routeNumber = route;
+      saveTeacherData();
+      
+      document.getElementById('teacher-setup-modal').classList.add('hidden');
+      if (datetimeInterval) {
+        clearInterval(datetimeInterval);
+        datetimeInterval = null;
+      }
+      
+      showTeacherCounterPage();
+    }
+    
+    function showTeacherCounterPage() {
+      document.getElementById('page-home').classList.add('hidden');
+      document.getElementById('page-route1').classList.add('hidden');
+      document.getElementById('page-construction').classList.add('hidden');
+      document.getElementById('page-teacher-counter').classList.remove('hidden');
+      
+      updateTeacherCounterDisplay();
+      
+      updateTeacherHeaderDatetime();
+      datetimeInterval = setInterval(updateTeacherHeaderDatetime, 1000);
+    }
+    
+    function updateTeacherCounterDisplay() {
+      const routeNames = { 1: 'สายที่ 1 - สายโนนสมบูรณ์', 2: 'สายที่ 2 - สายโนนตุ่น', 3: 'สายที่ 3 - สายหนองแวง' };
+      document.getElementById('student-counter').textContent = teacherData.studentCount;
+      document.getElementById('teacher-header-info').textContent = 
+        `${routeNames[teacherData.routeNumber]} | ${teacherData.teacherName}`;
+      
+      if (teacherData.lastUpdate) {
+        const date = new Date(teacherData.lastUpdate);
+        document.getElementById('teacher-last-update').textContent = date.toLocaleTimeString('th-TH');
+      }
+      
+      updateReportPreview();
+    }
+    
+    function updateReportPreview() {
+      const routeNames = { 1: 'สายที่ 1 - สายโนนสมบูรณ์', 2: 'สายที่ 2 - สายโนนตุ่น', 3: 'สายที่ 3 - สายหนองแวง' };
+      const now = new Date();
+      
+      document.getElementById('report-route').textContent = routeNames[teacherData.routeNumber];
+      document.getElementById('report-teacher').textContent = teacherData.teacherName || '--';
+      document.getElementById('report-count').textContent = `${teacherData.studentCount} คน`;
+      document.getElementById('report-time').textContent = now.toLocaleTimeString('th-TH', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      document.getElementById('report-date').textContent = now.toLocaleDateString('th-TH', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+    }
+    
+    async function copyReportToClipboard() {
+      const routeNames = { 1: 'สายที่ 1 - สายโนนสมบูรณ์', 2: 'สายที่ 2 - สายโนนตุ่น', 3: 'สายที่ 3 - สายหนองแวง' };
+      const now = new Date();
+      
+      const reportText = `📊 รายงานรถรับส่งนักเรียน
+
+🚍 รถสายที่: ${routeNames[teacherData.routeNumber]}
+👩‍🏫 ผู้รายงาน: ${teacherData.teacherName}
+👨‍👩‍👧‍👦 จำนวนนักเรียน: ${teacherData.studentCount} คน
+🕐 เวลา: ${now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
+📅 วันที่: ${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}
+
+---
+TUPKK SCHOOL BUS`;
+      
+      try {
+        await navigator.clipboard.writeText(reportText);
+        
+        const successMsg = document.getElementById('copy-success-message');
+        successMsg.classList.remove('hidden');
+        
+        setTimeout(() => {
+          successMsg.classList.add('hidden');
+        }, 3000);
+        
+        playClickSound();
+      } catch (err) {
+        const textArea = document.createElement('textarea');
+        textArea.value = reportText;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.select();
+        
+        try {
+          document.execCommand('copy');
+          const successMsg = document.getElementById('copy-success-message');
+          successMsg.classList.remove('hidden');
+          setTimeout(() => {
+            successMsg.classList.add('hidden');
+          }, 3000);
+          playClickSound();
+        } catch (e) {
+          showToast('ไม่สามารถคัดลอกข้อความได้ กรุณาลองอีกครั้ง');
+        }
+        
+        document.body.removeChild(textArea);
+      }
+    }
+    
+    function playClickSound() {
+      try {
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+        oscillator.type = 'sine';
+        
+        gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+        
+        oscillator.start(audioContext.currentTime);
+        oscillator.stop(audioContext.currentTime + 0.1);
+      } catch (e) {
+        console.error('Click sound error:', e);
+      }
+    }
+    
+    function incrementCounter() {
+      teacherData.studentCount++;
+      saveTeacherData();
+      updateTeacherCounterDisplay();
+      playClickSound();
+    }
+    
+    function decrementCounter() {
+      if (teacherData.studentCount > 0) {
+        teacherData.studentCount--;
+        saveTeacherData();
+        updateTeacherCounterDisplay();
+        playClickSound();
+      }
+    }
+    
+    function resetCounter() {
+      teacherData.studentCount = 0;
+      saveTeacherData();
+      updateTeacherCounterDisplay();
+      playClickSound();
+    }
+    
+    function confirmExitTeacherMode() {
+      document.getElementById('exit-confirmation-modal').classList.remove('hidden');
+    }
+    
+    function closeExitConfirmation() {
+      document.getElementById('exit-confirmation-modal').classList.add('hidden');
+    }
+    
+    function exitTeacherMode(shouldReset) {
+      if (shouldReset) {
+        teacherData.studentCount = 0;
+        saveTeacherData();
+      }
+      
+      if (datetimeInterval) {
+        clearInterval(datetimeInterval);
+        datetimeInterval = null;
+      }
+      
+      closeExitConfirmation();
+      showHome();
+    }
+    
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'notification-toast';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+    
+    // Element SDK Integration
+    async function onConfigChange(config) {
+      const title = config.app_title || defaultConfig.app_title;
+      const subtitle = config.app_subtitle || defaultConfig.app_subtitle;
+      
+      const mainTitle = document.getElementById('main-title');
+      const mainSubtitle = document.getElementById('main-subtitle');
+      
+      if (mainTitle) mainTitle.textContent = title;
+      if (mainSubtitle) mainSubtitle.textContent = subtitle;
+    }
+    
+    // Initialize Element SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['app_title', config.app_title || defaultConfig.app_title],
+          ['app_subtitle', config.app_subtitle || defaultConfig.app_subtitle]
+        ])
+      })
+    }
+    
+    // Initialize app on load
+    initApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c8ffc4c97a845d0',t:'MTc3MDI2OTEwOS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
